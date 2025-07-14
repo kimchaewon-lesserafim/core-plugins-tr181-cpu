@@ -1,0 +1,50 @@
+#include "mod_sahtrace.odl";
+#include "mod_apparmor.odl";
+#include "global_variables.odl";
+
+%config {
+    name = "tr181-cpu";
+    definition_file = "${name}_definition.odl";
+    storage-path = "${rw_data_path}/${name}/";
+
+    odl = {
+        dm-save = true,
+        load-dm-events = true,
+        dm-save-on-changed = true,
+        dm-load = true,
+        dm-defaults = "defaults.d/",
+        dm-save-delay = 1000
+    };
+
+    sahtrace = {
+        type = "syslog",
+        level = "${default_log_level}"
+    };
+
+    trace-zones = {
+        "cpu" = "${default_trace_zone_level}",
+        "cpu_start" = "${default_trace_zone_level}"
+    };
+
+    pcm_svc_config = {
+        "Objects" = "CPUs",
+        "BackupFiles" = "tr181-cpu"
+    };
+}
+
+import "${name}.so" as "${name}";
+import "mod-dmext.so" as tr181;
+
+include "${definition_file}";
+
+requires "Users.User.";
+
+%define {
+    entry-point tr181-cpu.cpu_main;
+    entry-point tr181.dmext_main;
+}
+
+%populate{
+    on event "app:start" call cpu_app_start;
+}
+#include "mod_pcm_svc.odl";
