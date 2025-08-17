@@ -1,0 +1,148 @@
+%define {
+    /**
+    * Represents the system's CPU configuration, providing details about each individual processor core, its capabilities, and its current operating state.
+    *
+    * At most one entry in this table can exist with a given value for Name, or with a given value for Alias.
+    * @version v1.0
+    */
+    %persistent %read-only object CPUs{
+        /**
+        * The number of entries in the CPU table.
+        * @version V1.0
+        */
+        %persistent %read-only object CPU[] {
+
+            counted with CPUNumberOfEntries;
+
+            /**
+            * A non-volatile unique key used to reference this instance.
+            * @version V1.0
+            */
+            %unique %key string Alias {
+                on action validate call check_maximum_length 64;
+            }
+
+            %persistent %read-only object DVFS {
+
+                /**
+                * Enables or disables Dynamic Voltage and Frequency Scaling (DVFS) for this CPU.
+                * @version V1.0
+                */
+                %persistent bool Enable {
+                    userflags %upc;
+                    default true;
+                }
+
+                /**
+                * Indicates the status of Dynamic Voltage and Frequency Scaling (DVFS) for this CPU. Enumeration of:
+                *
+                * - Disabled (Indicates that DVFS is disabled)
+                * - Enabled (Indicates that DVFS is enabled and supported by the CPU)
+                * - Unsupported (Indicates that this CPU does not support DVFS, in which case Supported will be false)
+                * @version V1.0
+                */
+                %read-only string Status {
+                    on action validate call check_enum ["Disabled","Enabled","Unsupported"];
+                    default "Disabled";
+                }
+
+                /**
+                * Indicates whether this CPU supports DVFS.
+                * @version V1.0
+                */
+                %read-only bool Supported {
+                    default false;
+                }
+
+                /**
+                * The current operating frequency of the CPU in kHz.
+                *
+                * @version V1.0
+                */
+                %read-only uint64 CurrentFrequency {
+                    default 0;
+                    on action read call frequency_on_read;
+                }
+
+                /**
+                * The minimum frequency that the CPU hardware is capable of operating at, in kHz.
+                *
+                * @version V1.0
+                */
+                %read-only uint64 MinFrequency {
+                    default 0;
+                    on action read call frequency_on_read;
+                }
+
+                /**
+                * The maximum frequency that the CPU hardware is capable of operating at, in kHz.
+                *
+                * @version V1.0
+                */
+                %read-only uint64 MaxFrequency {
+                    default 0;
+                    on action read call frequency_on_read;
+                }
+
+                /**
+                * The minimum operating frequency allowed for the CPU in kHz.
+                *
+                * @version V1.0
+                */
+                %persistent uint64 ScalingMinFrequency {
+                    userflags %upc;
+                    default 0;
+                    on action read call frequency_on_read;
+                    on action write call dvfs_scaling_min_frequency_updated;
+                }
+
+                /**
+                * The maximum operating frequency allowed for the CPU in kHz.
+                *
+                * @version V1.0
+                */
+                %persistent uint64 ScalingMaxFrequency {
+                    userflags %upc;
+                    default 0;
+                    on action read call frequency_on_read;
+                    on action write call dvfs_scaling_max_frequency_updated;
+                }
+
+                /**
+                * Comma-separated list of unsigned integers. The available frequencies for CPU scaling in kHz.
+                * @version V1.0
+                */
+                %read-only csv_string ScalingAvailableFrequencies {
+                    on action read call scaling_info_on_read;
+                    on action validate call check_maximum 64;
+                }
+
+                /**
+                * The value MUST be a member of the list reported by the ScalingAvailableGovernors parameter. Indicates the CPU frequency governor to be used.
+                * @version V1.0
+                */
+                %persistent string ScalingGovernor {
+                    userflags %upc;
+                    default "performance";
+                    on action write call dvfs_scaling_governor_updated;
+                    on action read call scaling_governor_on_read;
+                    on action validate call scaling_governor_check;
+                }
+
+                /**
+                * Comma-separated list of strings. A list of available CPU frequency governors for this CPU.
+                * @version V1.0
+                */
+                %read-only csv_string ScalingAvailableGovernors {
+                    on action read call scaling_info_on_read;
+                    on action validate call check_enum ['conservative', 'userspace', 'powersave', 'ondemand', 'performance', 'schedutil'];
+                }
+            }
+        }
+    }
+}
+
+%populate{
+    on event "dm:object-changed" call dvfs_enable_updated
+        filter 'path matches "CPUs\.CPU\.[0-9]+\.DVFS\.$" && contains("parameters.Enable")';
+}
